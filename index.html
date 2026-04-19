@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>图像标注工具 - 极简版</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#2563eb',
+                        neutral: '#f8fafc',
+                        dark: '#1e293b',
+                        light: '#ffffff',
+                        border: '#e2e8f0'
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif']
+                    }
+                }
+            }
+        }
+    </script>
+    <style type="text/tailwindcss">
+        @layer utilities {
+            .scrollbar-thin {
+                scrollbar-width: thin;
+            }
+            .scrollbar-light::-webkit-scrollbar {
+                width: 6px;
+                height: 6px;
+            }
+            .scrollbar-light::-webkit-scrollbar-track {
+                background: #f1f5f9;
+            }
+            .scrollbar-light::-webkit-scrollbar-thumb {
+                background-color: #cbd5e1;
+                border-radius: 3px;
+            }
+            .tool-active {
+                @apply bg-primary text-white;
+            }
+        }
+    </style>
+</head>
+<body class="bg-white text-dark h-screen flex flex-col overflow-hidden">
+
+<!-- 顶部导航 -->
+<header class="bg-white border-b border-border px-4 py-2 flex items-center justify-between shadow-sm">
+    <div class="flex items-center gap-2">
+        <i class="fa fa-picture-o text-primary text-xl"></i>
+        <h1 class="text-lg font-medium">图像标注工具</h1>
+    </div>
+    <div class="flex items-center gap-3">
+        <button id="importBtn" class="px-3 py-1.5 text-sm border border-border rounded hover:bg-gray-50 transition-colors">
+            <i class="fa fa-upload mr-1"></i>导入
+        </button>
+        <button id="exportBtn" class="px-3 py-1.5 text-sm bg-primary text-white rounded hover:bg-primary/90 transition-colors">
+            <i class="fa fa-download mr-1"></i>导出
+        </button>
+    </div>
+</header>
+
+<!-- 主内容 -->
+<main class="flex flex-1 overflow-hidden">
+    <!-- 左侧工具栏 -->
+    <aside class="w-14 md:w-56 bg-white border-r border-border flex flex-col">
+        <div class="p-2 border-b border-border">
+            <h2 class="text-xs text-gray-500 font-medium px-2 hidden md:block">标注工具</h2>
+            <div class="grid grid-cols-2 md:grid-cols-1 gap-1 mt-1">
+                <button data-tool="select" class="tool-btn flex items-center justify-center p-2 rounded hover:bg-gray-50 tool-active">
+                    <i class="fa fa-mouse-pointer"></i><span class="ml-2 hidden md:inline">选择</span>
+                </button>
+                <button data-tool="rectangle" class="tool-btn flex items-center justify-center p-2 rounded hover:bg-gray-50">
+                    <i class="fa fa-square-o"></i><span class="ml-2 hidden md:inline">矩形框</span>
+                </button>
+                <button data-tool="point" class="tool-btn flex items-center justify-center p-2 rounded hover:bg-gray-50">
+                    <i class="fa fa-dot-circle-o"></i><span class="ml-2 hidden md:inline">点标注</span>
+                </button>
+                <button data-tool="polygon" class="tool-btn flex items-center justify-center p-2 rounded hover:bg-gray-50">
+                    <i class="fa fa-star-o"></i><span class="ml-2 hidden md:inline">多边形</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- 图像列表 -->
+        <div class="flex-1 overflow-y-auto scrollbar-thin scrollbar-light p-2">
+            <h2 class="text-xs text-gray-500 font-medium px-2 hidden md:block">图像列表</h2>
+            <div class="grid grid-cols-2 md:grid-cols-1 gap-2 mt-1">
+                <div class="image-item rounded overflow-hidden border-2 border-primary" data-img="1">
+                    <img src="https://picsum.photos/300/200?random=1" class="w-full h-14 object-cover">
+                </div>
+                <div class="image-item rounded overflow-hidden border-2 border-transparent" data-img="2">
+                    <img src="https://picsum.photos/300/200?random=2" class="w-full h-14 object-cover">
+                </div>
+                <div class="image-item rounded overflow-hidden border-2 border-transparent" data-img="3">
+                    <img src="https://picsum.photos/300/200?random=3" class="w-full h-14 object-cover">
+                </div>
+            </div>
+        </div>
+
+        <!-- 视图控制 -->
+        <div class="p-2 border-t border-border">
+            <button id="zoomIn" class="w-full p-2 text-left rounded hover:bg-gray-50 text-sm">
+                <i class="fa fa-search-plus mr-1"></i><span class="hidden md:inline">放大</span>
+            </button>
+            <button id="zoomOut" class="w-full p-2 text-left rounded hover:bg-gray-50 text-sm">
+                <i class="fa fa-search-minus mr-1"></i><span class="hidden md:inline">缩小</span>
+            </button>
+            <button id="resetView" class="w-full p-2 text-left rounded hover:bg-gray-50 text-sm">
+                <i class="fa fa-refresh mr-1"></i><span class="hidden md:inline">重置</span>
+            </button>
+        </div>
+    </aside>
+
+    <!-- 中央画布 -->
+    <section class="flex-1 bg-gray-50 relative overflow-hidden flex items-center justify-center">
+        <div id="canvas" class="relative origin-center">
+            <img id="mainImg" src="https://picsum.photos/1200/800?random=1" class="max-w-full shadow-md rounded">
+            <div id="annoLayer" class="absolute top-0 left-0 w-full h-full pointer-events-none"></div>
+        </div>
+    </section>
+
+    <!-- 右侧面板 -->
+    <aside class="w-0 md:w-72 bg-white border-l border-border transition-all overflow-hidden" id="panel">
+        <div class="p-3 border-b border-border">
+            <h3 class="text-sm font-medium">标注属性</h3>
+        </div>
+        <div class="p-3 space-y-3">
+            <div>
+                <label class="text-xs text-gray-500 block mb-1">标签</label>
+                <select id="labelSelect" class="w-full border border-border rounded p-1.5 text-sm">
+                    <option>人物</option>
+                    <option>车辆</option>
+                    <option>动物</option>
+                    <option>物品</option>
+                    <option>其他</option>
+                </select>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+                <div>
+                    <label class="text-xs text-gray-500 block mb-1">X</label>
+                    <input type="number" class="w-full border border-border rounded p-1.5 text-sm">
+                </div>
+                <div>
+                    <label class="text-xs text-gray-500 block mb-1">Y</label>
+                    <input type="number" class="w-full border border-border rounded p-1.5 text-sm">
+                </div>
+            </div>
+            <button id="delAnno" class="w-full p-2 bg-red-500 text-white rounded text-sm hover:bg-red-600">
+                删除标注
+            </button>
+        </div>
+    </aside>
+</main>
+
+<!-- 底部状态栏 -->
+<footer class="bg-white border-t border-border px-4 py-1 text-xs text-gray-500 flex justify-between items-center">
+    <div>缩放: <span id="zoomText">100%</span></div>
+    <div id="status">就绪</div>
+</footer>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const canvas = document.getElementById('canvas');
+    const annoLayer = document.getElementById('annoLayer');
+    const mainImg = document.getElementById('mainImg');
+    const zoomText = document.getElementById('zoomText');
+    const status = document.getElementById('status');
+    const panel = document.getElementById('panel');
+    let scale = 1;
+    let currentTool = 'select';
+    
+    // 工具切换
+    document.querySelectorAll('.tool-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('tool-active'));
+            btn.classList.add('tool-active');
+            currentTool = btn.dataset.tool;
+        });
+    });
+    
+    // 缩放
+    document.getElementById('zoomIn').addEventListener('click', () => { scale += 0.1; updateZoom() });
+    document.getElementById('zoomOut').addEventListener('click', () => { scale = Math.max(0.3, scale - 0.1); updateZoom() });
+    document.getElementById('resetView').addEventListener('click', () => { scale = 1; updateZoom() });
+    
+    function updateZoom() {
+        canvas.style.transform = `scale(${scale})`;
+        zoomText.textContent = Math.round(scale * 100) + '%';
+    }
+    
+    // 图像切换
+    document.querySelectorAll('.image-item').forEach(item => {
+        item.addEventListener('click', () => {
+            document.querySelectorAll('.image-item').forEach(i => i.classList.remove('border-primary'));
+            item.classList.add('border-primary');
+            const idx = item.dataset.img;
+            mainImg.src = `https://picsum.photos/1200/800?random=${idx}`;
+        });
+    });
+
+    // 画板标注逻辑
+    let drawing = false, start = {}, rect;
+    
+    mainImg.addEventListener('mousedown', (e) => {
+        if (currentTool !== 'rectangle') return;
+        drawing = true;
+        const rectImg = mainImg.getBoundingClientRect();
+        start.x = e.clientX - rectImg.left;
+        start.y = e.clientY - rectImg.top;
+        
+        rect = document.createElement('div');
+        rect.className = 'absolute border-2 border-primary bg-primary/10 pointer-events-auto';
+        rect.style.left = start.x + 'px';
+        rect.style.top = start.y + 'px';
+        annoLayer.appendChild(rect);
+    });
+    
+    window.addEventListener('mousemove', (e) => {
+        if (!drawing) return;
+        const rectImg = mainImg.getBoundingClientRect();
+        const w = e.clientX - rectImg.left - start.x;
+        const h = e.clientY - rectImg.top - start.y;
+        rect.style.width = Math.abs(w) + 'px';
+        rect.style.height = Math.abs(h) + 'px';
+        rect.style.left = (w > 0 ? start.x : start.x + w) + 'px';
+        rect.style.top = (h > 0 ? start.y : start.y + h) + 'px';
+    });
+    
+    window.addEventListener('mouseup', () => {
+        if (drawing) {
+            drawing = false;
+            status.textContent = "已创建标注";
+            if (window.innerWidth >= 768) panel.style.width = '18rem';
+        }
+    });
+    
+    // 删除标注
+    document.getElementById('delAnno').addEventListener('click', () => {
+        if (annoLayer.lastChild) annoLayer.lastChild.remove();
+        status.textContent = "已删除标注";
+    });
+    
+    // 导出
+    document.getElementById('exportBtn').addEventListener('click', () => {
+        const data = { image: mainImg.src, annotations: [] };
+        document.querySelectorAll('.annotation').forEach(a => {
+            data.annotations.push({
+                x: a.style.left, y: a.style.top,
+                w: a.style.width, h: a.style.height
+            });
+        });
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = 'annotations.json'; a.click();
+        status.textContent = "导出完成";
+    });
+});
+</script>
+</body>
+</html>
